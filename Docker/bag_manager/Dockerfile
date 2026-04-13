@@ -12,7 +12,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ros-humble-rosbag2-transport \
     ros-humble-rosbag2-storage \
     ros-humble-rclpy \
-    ros-humble-rmw-zenoh-cpp \
     ros-humble-foxglove-bridge \
     ros-humble-std-msgs \
     ros-humble-sensor-msgs \
@@ -41,28 +40,6 @@ WORKDIR /app
 # Copy project files (only bag_manager_service, not the entire src)
 COPY src/bag_manager_service/ /app/src/bag_manager_service/
 COPY bag_manager_web/ /app/bag_manager_web/
-
-# 內建預設 zenoh-config，不依賴 submodule 是否有被 clone
-# （docker-compose volume mount 有的話會覆蓋，沒有也能正常運作）
-RUN mkdir -p /app/zenoh-config
-RUN printf '%s\n' \
-    '{' \
-    '    mode: "router",' \
-    '    listen: { endpoints: ["tcp/0.0.0.0:7447"] },' \
-    '    connect: { endpoints: [] },' \
-    '    scouting: { multicast: { enabled: true } },' \
-    '    transport: { shared_memory: { enabled: false } }' \
-    '}' \
-    > /app/zenoh-config/zenoh-router.json5
-
-RUN printf '%s\n' \
-    '{' \
-    '    mode: "peer",' \
-    '    connect: { endpoints: ["tcp/localhost:7447"] },' \
-    '    scouting: { multicast: { enabled: true } },' \
-    '    transport: { shared_memory: { enabled: false } }' \
-    '}' \
-    > /app/zenoh-config/zenoh-session.json5
 
 # Install Python dependencies for API server
 RUN pip install --no-cache-dir \
