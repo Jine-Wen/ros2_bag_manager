@@ -1,6 +1,9 @@
 services:
   bag_manager:
-    image: bag_manager:latest
+    image: jetseaaiusvfleet/ros2-bag_manager:latest
+    build:
+      context: ../../
+      dockerfile: ./Docker/bag_manager/Dockerfile
     container_name: bag_manager
     network_mode: host
     privileged: true
