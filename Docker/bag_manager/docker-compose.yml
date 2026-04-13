@@ -1,0 +1,61 @@
+services:
+  zenoh_router:
+    image: bag_manager:latest
+    build:
+      context: ../../
+      dockerfile: ./Docker/bag_manager/Dockerfile
+    container_name: bag_manager_zenoh_router
+    network_mode: host
+    privileged: true
+    environment:
+      - ZENOH_ROUTER_CONFIG_URI=/app/zenoh-config/zenoh-router.json5
+    command:
+      - bash
+      - -c
+      - |
+        source /opt/ros/humble/setup.bash
+        echo '[zenoh] Starting router...'
+        ros2 run rmw_zenoh_cpp rmw_zenohd
+    restart: unless-stopped
+    tty: true
+    stdin_open: true
+    stop_grace_period: 5s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  bag_manager:
+    image: bag_manager:latest
+    container_name: bag_manager
+    network_mode: host
+    privileged: true
+    depends_on:
+      - zenoh_router
+    volumes:
+      # Bag 儲存位置（自動建立，不需要預先存在）
+      - ${HOME}/ros2_bags:/root/ros2_bags
+      # Web 前端熱更新（開發時用，production 可移除）
+      - ${PWD}/../../bag_manager_web/src:/app/bag_manager_web/src
+      - ${PWD}/../../bag_manager_web/index.html:/app/bag_manager_web/index.html
+      - ${PWD}/../../bag_manager_web/vite.config.js:/app/bag_manager_web/vite.config.js
+      - ${PWD}/../../bag_manager_web/api_server.py:/app/bag_manager_web/api_server.py
+      # bag_manager_service 熱更新（開發時用，production 可移除）
+      - ${PWD}/../../src/bag_manager_service:/app/src/bag_manager_service
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - ROS_DOMAIN_ID=0
+      - RMW_IMPLEMENTATION=rmw_zenoh_cpp
+      - ZENOH_SESSION_CONFIG_URI=/app/zenoh-config/zenoh-session.json5
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+    restart: unless-stopped
+    tty: true
+    stdin_open: true
+    stop_grace_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "5"
