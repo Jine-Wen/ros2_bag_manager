@@ -119,6 +119,18 @@ async def startup_event():
 async def shutdown_event():
     """Cleanup ROS2 on shutdown"""
     if bag_manager:
+        # 確保錄製中的 bag 正確關閉，避免 metadata 損壞
+        if bag_manager.recording:
+            try:
+                bag_manager.stop_recording()
+            except Exception as e:
+                print(f"⚠️ Warning: Failed to stop recording on shutdown: {e}")
+        # 確保播放中的 bag 正確停止
+        if bag_manager.playback_process:
+            try:
+                bag_manager.stop_playback()
+            except Exception as e:
+                print(f"⚠️ Warning: Failed to stop playback on shutdown: {e}")
         bag_manager.destroy_node()
     rclpy.shutdown()
 
@@ -269,16 +281,28 @@ class ConnectionManager:
     def __init__(self):
         self.active_connections = set()
         self.subscribed_topics = {}
-    
+        self._guardian_connections: Set[WebSocket] = set()  # 守護連線（視窗關閉偵測用）
+
     async def connect(self, websocket: WebSocket):
         await websocket.accept()
         self.active_connections.add(websocket)
         self.subscribed_topics[websocket] = set()
-    
+
     def disconnect(self, websocket: WebSocket):
         self.active_connections.discard(websocket)
         if websocket in self.subscribed_topics:
             del self.subscribed_topics[websocket]
+
+    async def connect_guardian(self, websocket: WebSocket):
+        await websocket.accept()
+        self._guardian_connections.add(websocket)
+
+    def disconnect_guardian(self, websocket: WebSocket):
+        self._guardian_connections.discard(websocket)
+        # 若已無任何守護連線且正在錄製，自動停止錄製
+        if not self._guardian_connections and bag_manager and bag_manager.recording:
+            print("⚠️  All browser windows closed while recording → auto stopping recording")
+            bag_manager.stop_recording()
     
     async def broadcast(self, message: dict, topic: str):
         for connection in self.active_connections:
@@ -295,6 +319,20 @@ class ConnectionManager:
 
 
 manager = ConnectionManager()
+
+
+@app.websocket("/ws/guardian")
+async def guardian_websocket(websocket: WebSocket):
+    """守護 WebSocket：視窗關閉時自動停止錄製"""
+    await manager.connect_guardian(websocket)
+    try:
+        while True:
+            # 等待心跳 ping，超過 15 秒沒收到視為斷線
+            await asyncio.wait_for(websocket.receive_text(), timeout=15.0)
+    except (WebSocketDisconnect, asyncio.TimeoutError, Exception):
+        pass
+    finally:
+        manager.disconnect_guardian(websocket)
 
 
 @app.websocket("/ws/topics")

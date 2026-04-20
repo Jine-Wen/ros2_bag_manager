@@ -15,6 +15,32 @@ export default function App() {
   const [apiConnected, setApiConnected] = useState(false)
   const [message, setMessage] = useState(null)
 
+  // ── 守護 WebSocket：視窗關閉時自動停止錄製 ──────────────
+  useEffect(() => {
+    const wsUrl = `ws://${window.location.hostname}:8000/ws/guardian`
+    let ws
+    let heartbeatInterval
+
+    const connect = () => {
+      ws = new WebSocket(wsUrl)
+      ws.onopen = () => {
+        // 每 10 秒送出心跳 ping
+        heartbeatInterval = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) ws.send('ping')
+        }, 10000)
+      }
+      ws.onclose = () => clearInterval(heartbeatInterval)
+      ws.onerror = () => clearInterval(heartbeatInterval)
+    }
+
+    connect()
+
+    return () => {
+      clearInterval(heartbeatInterval)
+      if (ws) ws.close()
+    }
+  }, [])
+
   useEffect(() => {
     const checkConnection = async () => {
       try {
