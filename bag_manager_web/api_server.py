@@ -63,6 +63,7 @@ class DeleteRequest(BaseModel):
 class StatusResponse(BaseModel):
     recording: bool
     current_recording: Optional[str] = None
+    current_segment: Optional[str] = None   # 目前錄製中的 segment，如 test/test-1
     playing: bool
     current_playback: Optional[str] = None
     storage_path: str
@@ -299,10 +300,9 @@ class ConnectionManager:
 
     def disconnect_guardian(self, websocket: WebSocket):
         self._guardian_connections.discard(websocket)
-        # 若已無任何守護連線且正在錄製，自動停止錄製
+        # 視窗關閉不自動停止錄製，錄製在背景持續進行直到使用者手動停止
         if not self._guardian_connections and bag_manager and bag_manager.recording:
-            print("⚠️  All browser windows closed while recording → auto stopping recording")
-            bag_manager.stop_recording()
+            print("ℹ️  All browser windows closed, recording continues in background.")
     
     async def broadcast(self, message: dict, topic: str):
         for connection in self.active_connections:
